@@ -1,6 +1,6 @@
 {
   "name": "@public-ui/stencil-react-output-target",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "React output target for @stencil/core components.",
   "main": "dist/index.cjs.js",
   "module": "dist/index.js",
@@ -45,6 +45,7 @@
     "@stencil/core": ">=2.0.0 || >=3 || >= 4.0.0-beta.0 || >= 4.0.0"
   },
   "devDependencies": {
+    "@stencil/core": "^3.4.2",
     "@types/react": "^16.7.0",
     "@types/react-dom": "^16.7.0",
     "react": "^16.7.0",
