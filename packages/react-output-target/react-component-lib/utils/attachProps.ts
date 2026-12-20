@@ -1,5 +1,20 @@
 import { camelToDashCase } from './case';
 
+const isInternalProp = (name: string): boolean =>
+  name === 'children' ||
+  name === 'style' ||
+  name === 'ref' ||
+  name === 'class' ||
+  name === 'className' ||
+  name === 'forwardedRef';
+
+const isEventProp = (name: string): boolean => name.indexOf('on') === 0 && name[2] === name[2].toUpperCase();
+
+const toDomEventName = (name: string): string => {
+  const eventName = name.substring(2);
+  return eventName[0].toLowerCase() + eventName.substring(1);
+};
+
 export const attachProps = (node: HTMLElement, newProps: any, oldProps: any = {}) => {
   // some test frameworks don't render DOM elements, so we test here to make sure we are dealing with DOM first
   if (node instanceof Element) {
@@ -10,22 +25,12 @@ export const attachProps = (node: HTMLElement, newProps: any, oldProps: any = {}
     }
 
     Object.keys(newProps).forEach((name) => {
-      if (
-        name === 'children' ||
-        name === 'style' ||
-        name === 'ref' ||
-        name === 'class' ||
-        name === 'className' ||
-        name === 'forwardedRef'
-      ) {
+      if (isInternalProp(name)) {
         return;
       }
-      if (name.indexOf('on') === 0 && name[2] === name[2].toUpperCase()) {
-        const eventName = name.substring(2);
-        const eventNameLc = eventName[0].toLowerCase() + eventName.substring(1);
-
-        if (!isCoveredByReact(eventNameLc)) {
-          syncEvent(node, eventNameLc, newProps[name]);
+      if (isEventProp(name)) {
+        if (!isCoveredByReact(toDomEventName(name))) {
+          syncEvent(node, toDomEventName(name), newProps[name]);
         }
       } else {
         (node as any)[name] = newProps[name];
@@ -33,6 +38,26 @@ export const attachProps = (node: HTMLElement, newProps: any, oldProps: any = {}
         if (propType === 'string') {
           node.setAttribute(camelToDashCase(name), newProps[name]);
         }
+      }
+    });
+
+    // React treats a prop omitted from the next render as removed: reset the element property to
+    // `undefined` so the web component falls back to its default, and drop a reflected string
+    // attribute. Without this, the element keeps a stale value from a previous render.
+    Object.keys(oldProps).forEach((name) => {
+      if (isInternalProp(name) || Object.prototype.hasOwnProperty.call(newProps, name)) {
+        return;
+      }
+      if (isEventProp(name)) {
+        if (!isCoveredByReact(toDomEventName(name))) {
+          removeSyncedEvent(node, toDomEventName(name));
+        }
+        return;
+      }
+      (node as any)[name] = undefined;
+      const propType = typeof oldProps[name];
+      if (propType === 'string') {
+        node.removeAttribute(camelToDashCase(name));
       }
     });
   }
@@ -116,6 +141,21 @@ export const syncEvent = (
       }
     })
   );
+};
+
+export const removeSyncedEvent = (
+  node: Element & { __events?: { [key: string]: ((e: Event) => any) | undefined } },
+  eventName: string
+) => {
+  const eventStore = node.__events;
+  if (!eventStore) {
+    return;
+  }
+  const oldEventHandler = eventStore[eventName];
+  if (oldEventHandler) {
+    node.removeEventListener(eventName, oldEventHandler);
+    delete eventStore[eventName];
+  }
 };
 
 const arrayToMap = (arr: string[] | DOMTokenList) => {
